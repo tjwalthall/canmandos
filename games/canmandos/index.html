@@ -486,6 +486,145 @@ const ETYPES = {
   bruiser: { hp: 14, spd: 0.85, reach: 28, wind: 22, dmg: 3, pts: 500 },
 };
 
+// Jungle feet use distinct platform elevations. A lower route stays open between fights.
+const JUNGLE_FLOOR = 156;
+const JUNGLE_LEDGES = [
+  { left: 118, right: 244, y: 130 }, { left: 187, right: 305, y: 103 },
+  { left: 348, right: 465, y: 129 }, { left: 425, right: 566, y: 102 },
+  { left: 561, right: 647, y: 130 }, { left: 659, right: 799, y: 126, stone: true },
+  { left: 735, right: 855, y: 98, stone: true }, { left: 872, right: 956, y: 130 },
+  { left: 985, right: 1118, y: 129 }, { left: 1060, right: 1211, y: 102, stone: true },
+  { left: 1204, right: 1268, y: 130, stone: true },
+];
+const JUNGLE_PROPS = [
+  ['crate', 136, 130], ['barrel', 266, 156], ['crate', 372, 129],
+  ['crate', 523, 156], ['barrel', 597, 130], ['crate', 686, 126],
+  ['crate', 816, 98], ['barrel', 896, 156], ['crate', 1006, 129],
+  ['barrel', 1130, 156], ['crate', 1174, 102], ['crate', 1240, 156],
+];
+const JUNGLE_SPAWNS = [
+  [0], [2, 3], [5, 6], [8, 9],
+];
+let jungleBackground;
+let level = 0;
+const inJungle = () => level === 1;
+const bossName = () => inJungle() ? 'JUNGLE CRAWLER' : 'GARBAGE TRUCK';
+
+// The jungle is painted into the same low-resolution canvas used by the city.
+function buildJungle() {
+  const c = cnv(LW, H), g = c.getContext('2d'), random = rng(34);
+  const rect = (x, y, w, h, color) => {
+    g.fillStyle = color;
+    g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  };
+  const silhouette = (points, color) => {
+    g.fillStyle = color;
+    g.beginPath();
+    points.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+    g.closePath();
+    g.fill();
+  };
+  const sky = g.createLinearGradient(0, 0, 0, JUNGLE_FLOOR);
+  sky.addColorStop(0, '#173f4b');
+  sky.addColorStop(0.55, '#447e78');
+  sky.addColorStop(1, '#b7c77d');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, LW, H);
+  for (let x = -30; x < LW; x += 58) {
+    silhouette([[x, 147], [x + 16, 92 - random() * 46], [x + 43, 57 + random() * 39],
+      [x + 70, 143]], '#396763');
+  }
+  for (const layer of [
+    { gap: 29, trunk: '#305758', crown: '#3b7163', bottom: 140 },
+    { gap: 73, trunk: '#203d3b', crown: '#285348', bottom: 136 },
+  ]) {
+    for (let x = -25; x < LW; x += layer.gap + random() * 24) {
+      const y = 8 + random() * 62, width = 7 + random() * 11;
+      silhouette([[x - 9, layer.bottom], [x, layer.bottom - 21], [x + 2, y],
+        [x + width, y], [x + width, layer.bottom - 25], [x + width + 14, layer.bottom]], layer.trunk);
+      for (let i = 0; i < 7; i++) {
+        const dx = random() * 55 - 28, dy = random() * 29 - 21;
+        rect(x + dx, y + dy, 22 + random() * 27, 7 + random() * 13, layer.crown);
+      }
+      for (let i = 0; i < 3; i++) {
+        const vx = x + width + i * 6, vy = y + 9 + random() * 20;
+        rect(vx, vy, 1, 18 + random() * 19, '#6b8855');
+        rect(vx - 2, vy + 10, 4, 2, '#8fa85f');
+      }
+    }
+  }
+  // Waterfall basin in the middle section.
+  for (let x = 657; x < 762; x += 4) {
+    rect(x, 23 + Math.sin(x / 27) * 7, 4, 113, x % 12 === 1 ? '#7cb8ac' : '#4b8d89');
+  }
+  for (let i = 0; i < 90; i++) rect(650 + random() * 120, 122 + random() * 29, 3 + random() * 12, 1, '#a6cfb5');
+  // Stone gate behind the final clearing.
+  for (let row = 0; row < 12; row++) {
+    const y = 32 + row * 10;
+    for (let x = 1350 - row * 3; x < 1556 + row * 2; x += 21) {
+      if (row >= 5 && x > 1430 && x < 1482) continue;
+      rect(x, y, 20, 9, random() < 0.45 ? '#465e49' : '#526d52');
+      rect(x, y, 19, 1, '#6e8058');
+    }
+  }
+  rect(0, JUNGLE_FLOOR - 10, LW, 10, '#526f3d');
+  rect(0, JUNGLE_FLOOR, LW, H - JUNGLE_FLOOR, '#252c26');
+  rect(0, JUNGLE_FLOOR, LW, 3, '#8d9b54');
+  for (let i = 0; i < 1100; i++) {
+    const y = JUNGLE_FLOOR - 9 + random() * 33;
+    rect(random() * LW, y, 2 + random() * 8, 1, y < JUNGLE_FLOOR ? '#77904e' : '#3b4733');
+  }
+  for (let x = 5; x < LW; x += 17 + random() * 29) {
+    const y = 146 + random() * 5;
+    for (const side of [-1, 1]) {
+      silhouette([[x, y], [x + side * 4, y - 10], [x + side * 16, y - 15],
+        [x + side * 10, y - 7]], side < 0 ? '#3e733f' : '#739748');
+    }
+    rect(x - 1, y - 15, 2, 16, '#487742');
+  }
+
+  // Top edges are drawn at the exact landing coordinates.
+  for (const { left, right, y, stone } of JUNGLE_LEDGES) {
+    const width = right - left;
+    rect(left, y, width, 9, stone ? '#67735b' : '#63452f');
+    rect(left + 3, y + 9, width - 6, 4, stone ? '#384b41' : '#382d27');
+    for (let x = left + 5; x < right - 3; x += 7 + random() * 8) {
+      rect(x, y + 4, 2, 4, stone ? '#3c5141' : '#9a6e43');
+      rect(x, y + 10, 1, 3 + random() * 6, '#47683b');
+    }
+    rect(left, y, width, 2, '#b0bf65');
+    rect(left + 2, y + 2, width - 4, 2, '#678246');
+  }
+  return c;
+}
+
+function buildCrawlerClaw() {
+  const p = new Painter(50, 17);
+  const steel = sh3(C('#27382e'), C('#556b4b'), C('#8d9f6b'));
+  p.rect(13, 5, 33, 8, steel);
+  p.ell(42, 8, 6, 5, steel);
+  p.seg(18, 6, 8, 2, 4, steel); p.seg(8, 2, 2, 5, 3, steel);
+  p.seg(18, 11, 8, 15, 4, steel); p.seg(8, 15, 2, 12, 3, steel);
+  return p.canvas();
+}
+
+function buildJungleCrawler() {
+  const p = new Painter(128, 96);
+  const armor = sh3(C('#273a2b'), C('#4e6340'), C('#84915a'));
+  const metal = sh3(C('#232b27'), C('#404a3e'), C('#687566'));
+  p.rect(9, 65, 113, 22, metal);
+  p.rect(14, 83, 103, 7, C('#171f20'));
+  p.ell(75, 55, 48, 22, armor);
+  p.ell(78, 38, 29, 14, armor);
+  p.rect(56, 36, 32, 12, C('#223c42'));
+  p.rect(57, 37, 29, 2, C('#89ccc4'));
+  p.rect(44, 58, 59, 3, C('#344935'));
+  p.rect(18, 66, 21, 5, C('#f5cc6c'));
+  p.rect(105, 65, 11, 4, C('#cf7550'));
+  for (let i = 0; i < 4; i++) p.rect(91 + i * 5, 50, 2, 9, C('#25382d'));
+  return p.canvas();
+}
+
 // ---------------------------------------------------------------- jokes
 const KO_WORDS = ['CANNED!', 'FIZZLED!', 'RECYCLED!', 'FLATTENED!', 'NO REFILLS!', 'DRAINED!', 'CRUSHED!', 'BURP!', 'EMPTY!', 'SHAKEN!'];
 const TAUNTS = {
@@ -499,18 +638,21 @@ const TAUNTS = {
 let state = 'title', t = 0, gt = 0;     // t = frames in this state, gt = global frames
 let p, enemies, props, bolts, knives, grenades, bags, pickups, parts, pops, boss;
 let hitStop = 0, combo = 0, comboT = 0, bestCombo = 0;
-let camX, zoneI, zone, waveI, waveDelay, score, lives, timer, shake, goT, banner, entry, lastRank, checkpoint, contT, heli, clearT, bonus;
+let camX, zoneI, zone, waveI, waveDelay, score, lives, timer, shake, goT, banner, entry, lastRank, checkpoint, contT, heli;
 function setState(s) { state = s; t = 0; }
 
-function newGame() { score = 0; lives = 3; startLevel(0); }
+function newGame() { level = 0; score = 0; lives = 3; startLevel(0); }
 function startLevel(fromX) {
   camX = fromX; zoneI = ZONES.findIndex((z) => z.at >= fromX); zone = null; waveI = 0; waveDelay = 0;
-  p = { x: fromX + 60, z: 148, h: 0, vh: 0, vx: 0, face: 1, hp: 16, st: 'idle', t: 0, fireT: 0, combo: 0, comboT: 0, cd: 0, inv: 90, charge: 0, gren: 3, hit: false, kicked: false };
+  p = { x: fromX + 60, z: inJungle() ? JUNGLE_FLOOR : 148, h: 0, vh: 0, vx: 0, face: 1, hp: 16, st: 'idle', t: 0, fireT: 0, combo: 0, comboT: 0, cd: 0, inv: 90, charge: 0, gren: 3, hit: false, kicked: false };
   enemies = []; bolts = []; knives = []; grenades = []; bags = []; pickups = []; parts = []; pops = []; boss = null;
-  props = PROPS0.filter((q) => q[1] > fromX + 20).map(([type, x, z]) => ({ type, x, z, hp: { car: 8, barrel: 3, crate: 2, trash: 1 }[type], flash: 0 }));
-  timer = 150 * 60; shake = 0; goT = 0; heli = null; clearT = 0; checkpoint = fromX;
+  props = (inJungle() ? JUNGLE_PROPS : PROPS0).filter((q) => q[1] > fromX + 20).map(([type, x, z]) => ({ type, x, z, hp: { car: 8, barrel: 3, crate: 2, trash: 1 }[type], flash: 0 }));
+  timer = 150 * 60; hitStop = 0; combo = 0; comboT = 0; shake = 0; goT = 0; heli = null; checkpoint = fromX;
   const sec = SECTIONS.find((s) => fromX >= s.x && fromX < s.end) || SECTIONS[0];
   banner = { a: fromX === 0 ? 'LEVEL 1: THE CITY' : sec.name, b: fromX === 0 ? 'CLEAN UP THE STREETS' : 'CONTINUE!', t: 150 };
+  if (inJungle()) banner = fromX === 0
+    ? { a: 'LEVEL 2: JUNGLE', b: KEYBOARD ? 'X JUMP   DOWN + X DROP' : 'B JUMP   DOWN + B DROP', t: 150 }
+    : { a: 'THE JUNGLE', b: 'CONTINUE!', t: 150 };
   setState('play');
 }
 
@@ -530,9 +672,10 @@ const SFX = {
 };
 // little bass line while playing
 const BASS = [110, 0, 110, 131, 0, 110, 147, 131, 110, 0, 110, 165, 0, 147, 131, 98];
+const JUNGLE_BASS = [98, 0, 98, 147, 0, 110, 131, 0, 98, 0, 131, 147, 0, 131, 110, 0];
 function music() {
   if (gt % 9 !== 0) return;
-  const step = (gt / 9) % 16, f = BASS[step];
+  const step = (gt / 9) % 16, f = (inJungle() ? JUNGLE_BASS : BASS)[step];
   if (f) sfx(boss ? f * 1.19 : f, (boss ? f * 1.19 : f) * 0.98, 0.12, 'triangle', 0.09);
   if (step % 4 === 2) sfx(3000, 2000, 0.02, 'square', 0.015);
 }
@@ -602,10 +745,11 @@ function hurtPlayer(dmg, knock, fromX) {
 }
 
 // ---------------------------------------------------------------- spawning
-function spawnEnemy(type, side) {
+function spawnEnemy(type, side, ledge) {
   const d = ETYPES[type];
-  const x = side < 0 ? camX - 24 : camX + W + 24;
-  enemies.push({ type, x, z: rint(ZMIN + 4, ZMAX - 4), h: 0, vh: 0, vx: 0, face: -side, hp: d.hp, st: 'walk', t: 0, cd: rint(20, 60), flash: 0, anim: 0, token: false, off: rnd(-14, 14),
+  const x = ledge ? ledge.right - 12 : side < 0 ? camX - 24 : camX + W + 24;
+  const z = ledge ? ledge.y : inJungle() ? JUNGLE_FLOOR : rint(ZMIN + 4, ZMAX - 4);
+  enemies.push({ type, x, z, h: 0, vh: 0, vx: 0, face: -side, hp: d.hp, st: 'walk', t: 0, cd: rint(20, 60), flash: 0, anim: 0, token: false, off: rnd(-14, 14),
     say: Math.random() < 0.55 ? pick(TAUNTS[type]) : null, sayT: rint(90, 130) });
 }
 function updateZones() {
@@ -618,13 +762,39 @@ function updateZones() {
   if (zone.boss) return;
   const alive = enemies.filter((e) => e.st !== 'dead').length;
   if (waveI < zone.waves.length) {
-    if (alive <= (waveI ? 1 : 0) && --waveDelay <= 0) { zone.waves[waveI].forEach((ty, i) => spawnEnemy(ty, i % 2 ? -1 : 1)); waveI++; waveDelay = 20; }
+    if (alive <= (waveI ? 1 : 0) && --waveDelay <= 0) {
+      const ledge = inJungle() ? JUNGLE_LEDGES[JUNGLE_SPAWNS[zoneI][waveI]] : null;
+      zone.waves[waveI].forEach((type, i) => spawnEnemy(type, i % 2 ? -1 : 1, i === 0 ? ledge : null));
+      waveI++; waveDelay = 20;
+    }
   } else if (alive === 0) { zone = null; zoneI++; goT = 150; checkpoint = camX; }
 }
 function startBoss() {
-  boss = { x: camX + W + 90, z: 140, face: -1, hp: 40, max: 40, st: 'enter', t: 0, flash: 0, charges: 0, lane: 140, arm: 0, wheel: 0, dumped: false };
-  banner = { a: 'WARNING!', b: 'GARBAGE TRUCK', t: 140 };
+  const lane = inJungle() ? JUNGLE_FLOOR : 140;
+  boss = { x: camX + W + 90, z: lane, face: -1, hp: 40, max: 40, st: 'enter', t: 0, flash: 0, charges: 0, lane, arm: 0, wheel: 0, dumped: false };
+  banner = { a: 'WARNING!', b: bossName(), t: 140 };
   SFX.horn();
+}
+
+// Jump height is relative to the feet's takeoff elevation. Rebase at a landing.
+function jungleLanding(actor, previousFeet) {
+  const feet = actor.z - actor.h;
+  const ledge = JUNGLE_LEDGES.find(({ left, right, y }) =>
+    actor.x >= left && actor.x <= right && previousFeet <= y && feet >= y);
+  if (!ledge && feet < JUNGLE_FLOOR) return false;
+  actor.z = ledge ? ledge.y : JUNGLE_FLOOR;
+  actor.h = 0;
+  actor.vh = 0;
+  return true;
+}
+
+function updateJungleAir(actor, horizontal, speed) {
+  const previousFeet = actor.z - actor.h;
+  const velocity = actor.vh;
+  actor.x = clamp(actor.x + horizontal * speed, camX + 12, camX + W - 12);
+  actor.h += velocity;
+  actor.vh -= 0.22;
+  return velocity <= 0 && jungleLanding(actor, previousFeet);
 }
 
 // ---------------------------------------------------------------- update: player
@@ -634,15 +804,18 @@ function updatePlayer() {
   const firing = I.down('a'), spd = (p.charge > 0 ? 2.0 : 1.65) * (firing ? 0.8 : 1), ax = I.axisX(), ay = I.axisY();
   const free = p.st === 'idle' || p.st === 'walk';
   if (free) {
-    p.x += ax * spd; p.z += ay * spd * 0.75;
+    p.x += ax * spd;
+    if (!inJungle()) p.z += ay * spd * 0.75;
     if (ax) p.face = ax;
-    p.st = ax || ay ? 'walk' : 'idle';
+    p.st = ax || (!inJungle() && ay) ? 'walk' : 'idle';
     if (firing && p.cd <= 0) fire();
     if (I.pressed('x')) {
       p.combo = p.comboT > 0 ? (p.combo + 1) % 3 : 0;
       p.st = 'atk'; p.t = 0; p.hit = false; SFX.whoosh();
     } else if (I.pressed('b')) {
-      p.st = 'jump'; p.t = 0; p.vh = 4.3; p.vx = ax * spd; p.kicked = false; p.hit = false; sfx(300, 600, 0.1, 'square', 0.06);
+      p.st = 'jump'; p.t = 0; p.vh = 4.3; p.vx = ax * spd; p.kicked = false; p.hit = false;
+      if (inJungle() && ay > 0 && p.z < JUNGLE_FLOOR) { p.h = -1; p.vh = -1; }
+      sfx(300, 600, 0.1, 'square', 0.06);
     } else if (I.pressed('y') && p.gren > 0) {
       p.st = 'throw'; p.t = 0; p.gren--;
     }
@@ -657,21 +830,36 @@ function updatePlayer() {
     if (p.t === 7) { grenades.push({ x: p.x + p.face * 8, z: p.z, h: 40, vx: p.face * 2.6, vh: 2.2 }); SFX.whoosh(); }
     if (p.t >= 14) p.st = 'idle';
   } else if (p.st === 'jump') {
-    p.x += p.vx; p.z += ay * 0.5; p.h += p.vh; p.vh -= 0.22;
+    let landed;
+    if (inJungle()) {
+      if (ax) p.face = ax;
+      landed = updateJungleAir(p, ax, spd);
+    } else {
+      p.x += p.vx; p.z += ay * 0.5; p.h += p.vh; p.vh -= 0.22;
+      landed = p.h <= 0;
+    }
     if (I.pressed('x') && !p.kicked) { p.kicked = true; p.hit = false; SFX.whoosh(); }
     if (firing && p.cd <= 0) fire();
     if (p.kicked && !p.hit) p.hit = melee(p.x, p.z, p.h, p.face, 30, 3 * (p.charge > 0 ? 2 : 1), true);
-    if (p.h <= 0) { p.h = 0; p.st = 'idle'; }
+    if (landed) { p.h = 0; p.st = 'idle'; }
   } else if (p.st === 'hurt') {
     if (p.t >= 18) p.st = 'idle';
   } else if (p.st === 'down') {
-    if (p.h > 0 || p.vh > 0) { p.h += p.vh; p.vh -= 0.2; p.x += p.vx; if (p.h <= 0) { p.h = 0; p.vh = 0; shake = Math.max(shake, 3); } }
+    if (inJungle() && (p.h !== 0 || p.vh !== 0)) {
+      if (updateJungleAir(p, Math.sign(p.vx), Math.abs(p.vx))) shake = Math.max(shake, 3);
+    } else if (p.h > 0 || p.vh > 0) { p.h += p.vh; p.vh -= 0.2; p.x += p.vx; if (p.h <= 0) { p.h = 0; p.vh = 0; shake = Math.max(shake, 3); } }
     else if (p.t > 35) {
       if (p.hp <= 0) { lives--; if (lives <= 0) { p.st = 'dead'; setState('over'); return; } respawn(); }
       else { p.st = 'idle'; p.inv = 70; }
     }
   }
-  p.z = clamp(p.z, ZMIN, ZMAX); p.x = clamp(p.x, camX + 12, camX + W - 12);
+  p.x = clamp(p.x, camX + 12, camX + W - 12);
+  if (inJungle()) {
+    if ((p.st === 'idle' || p.st === 'walk') && p.z < JUNGLE_FLOOR &&
+        !JUNGLE_LEDGES.some(({ left, right, y }) => y === p.z && p.x >= left && p.x <= right)) {
+      p.st = 'jump'; p.h = -1; p.vh = -1; p.kicked = false; p.hit = false;
+    }
+  } else p.z = clamp(p.z, ZMIN, ZMAX);
   // pickups
   for (const k of pickups) if (k.h <= 0 && Math.abs(k.x - p.x) < 12 && Math.abs(k.z - p.z) < 8 && p.st !== 'down') {
     k.dead = true; SFX.pick();
@@ -689,12 +877,55 @@ function fire() {
   parts.push({ x: mx, z: p.z, h: mh, vx: p.face * 1, vh: 0, life: 3, col: '#ffffff', s: 3, g: 0 });
 }
 function respawn() {
+  if (inJungle()) p.z = JUNGLE_FLOOR;
   p.hp = 16; p.st = 'jump'; p.h = 120; p.vh = 0; p.vx = 0; p.inv = 150; p.charge = 0; p.x = camX + 80; p.kicked = true; p.hit = true;
   for (const e of enemies) if (e.st !== 'dead' && Math.abs(e.x - p.x) < 90) hitEnemy(e, 0, true, Math.sign(e.x - p.x) || 1);
   knives = []; bags = [];
 }
 
 // ---------------------------------------------------------------- update: enemies
+// Find the next reachable ledge toward the player's tier, or walk off to descend.
+function followJunglePlatforms(e, speed) {
+  const under = (actor) => JUNGLE_LEDGES.find(({ left, right, y }) =>
+    actor.z === y && actor.x >= left && actor.x <= right);
+  const here = under(e), target = under(p);
+  if (here === target) return false;
+
+  const left = Math.max(camX + 16, here ? here.left : 0);
+  const right = Math.min(camX + W - 16, here ? here.right : LW);
+  const step = (goal) => {
+    const move = clamp(goal - e.x, -speed, speed);
+    e.x += move;
+    if (move) { e.anim++; e.face = Math.sign(move); }
+  };
+
+  if (target) {
+    // Higher tiers overlap a lower ledge. From the floor, take that lower ledge first.
+    const rise = e.z - target.y;
+    const next = rise > 42 && !here
+      ? JUNGLE_LEDGES.find(({ left, right, y }) =>
+          y > target.y && JUNGLE_FLOOR - y <= 42 && right - 8 >= target.left && left + 8 <= target.right)
+      : target;
+    if (next && e.z > next.y && e.z - next.y <= 42) {
+      const entry = Math.max(left, next.left + 5), exit = Math.min(right, next.right - 5);
+      if (entry <= exit) {
+        const takeoff = clamp(p.x, entry, exit);
+        step(takeoff);
+        if (e.x === takeoff) { e.st = 'jump'; e.vh = 4.3; }
+        return true;
+      }
+    }
+  }
+
+  if (!here) return false;
+  const exits = [here.left - 1, here.right + 1].filter((x) => x >= camX + 12 && x <= camX + W - 12);
+  if (!exits.length) return false;
+  const edge = exits.reduce((best, x) => Math.abs(x - p.x) < Math.abs(best - p.x) ? x : best);
+  step(edge);
+  if (e.x === edge) { e.st = 'jump'; e.h = -1; e.vh = -1; }
+  return true;
+}
+
 function updateEnemies() {
   // only two gang members attack at once; the rest circle around (classic brawler rule)
   const ready = enemies.filter((e) => e.type !== 'knife' && (e.st === 'walk' || e.st === 'wind' || e.st === 'atk' || e.st === 'rec'));
@@ -703,13 +934,19 @@ function updateEnemies() {
   for (const e of enemies) {
     const d = ETYPES[e.type]; e.t++; if (e.flash > 0) e.flash--; if (e.cd > 0) e.cd--; if (e.sayT > 0 && e.x > camX && e.x < camX + W) e.sayT--;
     const dx = p.x - e.x, dz = p.z - e.z, side = dx > 0 ? -1 : 1;
-    if (e.st === 'walk') {
+    if (e.st === 'jump') {
+      if (updateJungleAir(e, 0, 0)) { e.st = 'walk'; e.cd = Math.max(e.cd, 12); }
+    } else if (e.st === 'walk') {
+      if (inJungle() && followJunglePlatforms(e, d.spd)) continue;
       let tx, tz;
       if (e.type === 'knife') { tx = p.x + side * 105; tz = p.z; }
       else if (e.token) { tx = p.x + side * (d.reach - 6); tz = p.z; }
       else { tx = p.x + side * (78 + e.off); tz = clamp(p.z + e.off * 1.5, ZMIN, ZMAX); }
       if (p.st === 'down' || p.st === 'dead') { tx = p.x + side * 90; }
-      tx = clamp(tx, camX + 16, camX + W - 16);   // never hide off screen
+      if (inJungle()) tz = e.z;
+      const ledge = inJungle() && JUNGLE_LEDGES.find(({ left, right, y }) => y === e.z && e.x >= left && e.x <= right);
+      tx = clamp(tx, ledge ? Math.max(camX + 16, ledge.left + 3) : camX + 16,
+        ledge ? Math.min(camX + W - 16, ledge.right - 3) : camX + W - 16);   // never hide off screen
       const mx = clamp(tx - e.x, -d.spd, d.spd), mz = clamp(tz - e.z, -d.spd * 0.6, d.spd * 0.6);
       e.x += Math.abs(tx - e.x) > 2 ? mx : 0; e.z += Math.abs(tz - e.z) > 1.5 ? mz : 0;
       e.anim += Math.abs(mx) > 0.1 || Math.abs(mz) > 0.1 ? 1 : 0;
@@ -735,7 +972,9 @@ function updateEnemies() {
     } else if (e.st === 'hurt') {
       if (e.t >= 16) { e.st = 'walk'; e.cd = Math.max(e.cd, 20); }
     } else if (e.st === 'down') {
-      if (e.h > 0 || e.vh > 0) { e.h += e.vh; e.vh -= 0.2; e.x += e.vx; if (e.h <= 0) { e.h = 0; e.vh = 0; e.t = 0; shake = Math.max(shake, 2); spark(e.x, e.z, 2, 5, ['#8a8a8a', '#aaa'], 1.5); } }
+      if (inJungle() && (e.h !== 0 || e.vh !== 0)) {
+        if (updateJungleAir(e, Math.sign(e.vx), Math.abs(e.vx))) e.t = 0;
+      } else if (e.h > 0 || e.vh > 0) { e.h += e.vh; e.vh -= 0.2; e.x += e.vx; if (e.h <= 0) { e.h = 0; e.vh = 0; e.t = 0; shake = Math.max(shake, 2); spark(e.x, e.z, 2, 5, ['#8a8a8a', '#aaa'], 1.5); } }
       else if (e.t > (e.hp <= 0 ? 22 : 32)) {
         if (e.hp <= 0) { e.st = 'dead'; e.t = 0; addScore(ETYPES[e.type].pts, e.x, e.z - 30); if (Math.random() < 0.12) pickups.push({ type: Math.random() < 0.5 ? 'c4' : 'gren', x: e.x, z: e.z, h: 10, vh: 2, t: 0 }); }
         else { e.st = 'getup'; e.t = 0; }
@@ -743,7 +982,11 @@ function updateEnemies() {
     } else if (e.st === 'getup') {
       if (e.t >= 14) { e.st = 'walk'; e.cd = 30; }
     }
-    e.z = clamp(e.z, ZMIN, ZMAX);
+    if (inJungle() && e.st === 'walk' && e.z < JUNGLE_FLOOR &&
+        !JUNGLE_LEDGES.some(({ left, right, y }) => y === e.z && e.x >= left && e.x <= right)) {
+      e.st = 'jump'; e.h = -1; e.vh = -1;
+    }
+    if (!inJungle()) e.z = clamp(e.z, ZMIN, ZMAX);
     if (e.st !== 'dead' && e.st !== 'walk') e.x = clamp(e.x, camX - 40, camX + W + 40);
   }
   enemies = enemies.filter((e) => !(e.st === 'dead' && e.t > 24));
@@ -755,8 +998,8 @@ function updateBoss() {
   const parkX = camX + W - 72, moving = b.st === 'enter' || b.st === 'charge';
   if (moving) b.wheel += 0.35 * (b.st === 'charge' ? 3 : 1);
   if (b.st === 'enter') {
-    b.x -= 2.4; b.z += clamp(140 - b.z, -0.5, 0.5);
-    if (b.x <= parkX) { b.x = parkX; b.st = 'park'; b.t = 0; b.dumped = false; b.face = -1; if (!b.said) { b.said = true; b.say = 'TAKING OUT THE TRASH!'; b.sayT = 100; } }
+    b.x -= 2.4; b.z += clamp((inJungle() ? JUNGLE_FLOOR : 140) - b.z, -0.5, 0.5);
+    if (b.x <= parkX) { b.x = parkX; b.st = 'park'; b.t = 0; b.dumped = false; b.face = -1; if (!b.said) { b.said = true; b.say = inJungle() ? 'KEEP OFF THE TRAIL!' : 'TAKING OUT THE TRASH!'; b.sayT = 100; } }
   } else if (b.st === 'park') {
     // the claw: swings at you if you get close to the front
     const dx = b.x - p.x;
@@ -769,7 +1012,7 @@ function updateBoss() {
         bags.push({ x: b.x + 30, z: b.z - 2, h: 70, vx: (tx - b.x - 30) / T, vz: (tz - b.z + 2) / T, vh: (0.1 * T * T - 70) / T, tx, tz });
       }
     }
-    if (b.t >= (b.hp < b.max / 2 ? 110 : 150)) { b.st = 'honk'; b.t = 0; b.lane = p.z; SFX.horn(); b.say = pick(['BEEP BEEP!', 'TRASH DAY!', 'OUTTA MY LANE!']); b.sayT = 70; }
+    if (b.t >= (b.hp < b.max / 2 ? 110 : 150)) { b.st = 'honk'; b.t = 0; b.lane = inJungle() ? JUNGLE_FLOOR : p.z; SFX.horn(); b.say = pick(inJungle() ? ['CLEAR THE TRAIL!', 'INCOMING!', 'STAY OUT!'] : ['BEEP BEEP!', 'TRASH DAY!', 'OUTTA MY LANE!']); b.sayT = 70; }
   } else if (b.st === 'honk') {
     b.z += (b.lane - b.z) * 0.08; if (b.t % 20 === 0) SFX.horn();
     if (b.t >= 50) { b.st = 'charge'; b.t = 0; }
@@ -780,12 +1023,12 @@ function updateBoss() {
     if ((b.face < 0 && b.x < camX - 90) || (b.face > 0 && b.x > camX + W + 90)) { b.st = 'away'; b.t = 0; b.charges++; }
   } else if (b.st === 'away') {
     if (b.t >= 30) {
-      if (b.charges % 2 === 1) { b.face = 1; b.x = camX - 80; b.z = p.z; b.lane = p.z; b.st = 'honk'; b.t = 30; SFX.horn(); }
+      if (b.charges % 2 === 1) { b.face = 1; b.x = camX - 80; b.z = b.lane = inJungle() ? JUNGLE_FLOOR : p.z; b.st = 'honk'; b.t = 30; SFX.horn(); }
       else { b.face = -1; b.x = camX + W + 80; b.st = 'enter'; b.t = 0; }
     }
   } else if (b.st === 'dying') {
     if (b.t % 8 === 0 && b.t < 130) boom(b.x + rnd(-50, 50), b.z + rnd(-6, 6), 30, false);
-    if (b.t >= 150) { boss = null; setState('clear'); bonus = Math.floor(timer / 60) * 20; return; }
+    if (b.t >= 150) { boss = null; setState('clear'); return; }
   }
 }
 
@@ -826,7 +1069,7 @@ function updateStuff() {
   for (const o of pops) o.t++;
   pops = pops.filter((o) => o.t < 50);
   // helicopters fly over now and then
-  if (!heli && !BG.res && Math.random() < 0.003) heli = { x: camX + W + 40, y: rint(14, 40), vx: -rnd(0.8, 1.4) };
+  if (!inJungle() && !heli && !BG.res && Math.random() < 0.003) heli = { x: camX + W + 40, y: rint(14, 40), vx: -rnd(0.8, 1.4) };
   if (heli) { heli.x += heli.vx; if (heli.x < camX - 60) heli = null; }
 }
 
@@ -855,7 +1098,10 @@ function update() {
   } else if (state === 'clear') {
     updateStuff();
     if (t < 160 && t % 2 === 0 && timer > 0) { const take = Math.min(timer, 60 * 3); timer -= take; score += Math.floor(take / 60) * 20; if (t % 6 === 0) sfx(900, 900, 0.03, 'square', 0.04); }
-    if (t > 300 || (t > 120 && (I.pressed('a') || I.pressed('start')))) toEnd();
+    if (t > 300 || (t > 120 && (I.pressed('a') || I.pressed('start')))) {
+      if (inJungle()) toEnd();
+      else { level = 1; startLevel(0); }
+    }
   } else if (state === 'over') {
     updateStuff();
     if (t > 120 && (I.anyPressed() || t > 60 * 4)) {
@@ -951,11 +1197,13 @@ function drawTruck(b) {
   ctx.save(); ctx.translate(sx, sy); if (b.face > 0) ctx.scale(-1, 1);
   ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(0, 0, 64, 7, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   let clawDraw = null;
-  const img = flash ? white(OBJ.truck) : OBJ.truck, rumble = b.st === 'charge' || b.st === 'honk' ? (gt % 4 < 2 ? -1 : 0) : 0;
-  if (OBJ.claw) {
-    // Christian's claw: folded up at rest, swings down to grab when attacking
+  const body = inJungle() ? OBJ.crawler : OBJ.truck;
+  const img = flash ? white(body) : body, rumble = b.st === 'charge' || b.st === 'honk' ? (gt % 4 < 2 ? -1 : 0) : 0;
+  const claw = inJungle() ? OBJ.crawlerClaw : OBJ.claw;
+  if (claw) {
+    // The claw: folded up at rest, swings down to grab when attacking
     // it reaches forward past the cab on an extending boom and is drawn in front of the truck while striking
-    const k = b.arm > 0 ? (b.arm > 14 ? (36 - b.arm) / 22 : b.arm / 14) : 0, c = flash ? white(OBJ.claw) : OBJ.claw;
+    const k = b.arm > 0 ? (b.arm > 14 ? (36 - b.arm) / 22 : b.arm / 14) : 0, c = flash ? white(claw) : claw;
     clawDraw = () => {
       const px = -30 - k * 40, py = -62 + k * 14 + rumble;
       if (k > 0) { ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-30, -62 + rumble); ctx.lineTo(px, py); ctx.stroke();
@@ -970,7 +1218,11 @@ function drawTruck(b) {
   }
   dImg(img, -64, -94 + rumble);
   if (clawDraw) clawDraw();
-  for (const wx of OBJ.claw ? [-42, 11, 35] : [-42, 18, 42]) { ctx.save(); ctx.translate(wx, -11); ctx.rotate(b.wheel * -1); dImg(OBJ.wheel, -11, -11); ctx.restore(); }
+  const wheel = inJungle() ? OBJ.crawlerWheel : OBJ.wheel;
+  const wheels = inJungle() ? [-43, -17, 13, 42] : claw ? [-42, 11, 35] : [-42, 18, 42];
+  for (const wx of wheels) {
+    ctx.save(); ctx.translate(wx, -11); ctx.rotate(-b.wheel); dImg(wheel, -11, -11); ctx.restore();
+  }
   if (b.st === 'honk' && Math.floor(gt / 5) % 2) { ctx.fillStyle = '#fff6a0'; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(-60, -40); ctx.lineTo(-130, -60); ctx.lineTo(-130, -16); ctx.fill(); ctx.globalAlpha = 1; }
   ctx.restore();
   if (b.st === 'honk' || (b.st === 'away' && b.charges % 2 === 1 && b.t > 30)) {   // warning arrow for the lane
@@ -1037,7 +1289,7 @@ function drawHud() {
   if (combo >= 3) { const sc = combo >= 10 ? 16 : 8; text(ctx, combo + ' HITS!', W - 6, 28, { size: sc, align: 'right', color: combo >= 10 ? '#ff5aa0' : '#ffd200', shadow: '#000' }); }
   if (p.charge > 0) { ctx.fillStyle = '#5ff0ff'; ctx.fillRect(0, 20, Math.round(W * p.charge / 600), 2); }
   if (boss) {
-    text(ctx, 'GARBAGE TRUCK', 8, H - 12, { color: '#ff8a5a', shadow: '#000' });
+    text(ctx, bossName(), 8, H - 12, { color: '#ff8a5a', shadow: '#000' });
     ctx.fillStyle = '#000'; ctx.fillRect(117, H - 12, 196, 8); ctx.fillStyle = '#3a1010'; ctx.fillRect(118, H - 11, 194, 6);
     ctx.fillStyle = boss.flash ? '#fff' : '#ff3a1a'; ctx.fillRect(118, H - 11, Math.round(194 * boss.hp / boss.max), 6);
   }
@@ -1045,8 +1297,8 @@ function drawHud() {
 function drawWorld() {
   const sh = shake > 0 ? [Math.round(rnd(-shake, shake) * 0.6), Math.round(rnd(-shake, shake) * 0.6)] : [0, 0];
   ctx.save(); ctx.translate(sh[0], sh[1]);
-  bgAt(camX);
-  drawFires();
+  if (inJungle()) ctx.drawImage(jungleBackground, Math.round(camX), 0, W, H, 0, 0, W, H);
+  else { bgAt(camX); drawFires(); }
   if (heli) { const hx = Math.round(heli.x - camX), hy = heli.y; ctx.drawImage(OBJ.heli, hx, hy); ctx.fillStyle = '#222'; const r = gt % 4 < 2 ? 18 : 10; ctx.fillRect(hx + 20 - r, hy + 1, r * 2, 1); }
   // everything on the street, drawn back to front
   const list = [];
@@ -1145,7 +1397,7 @@ function drawScreen() {
     if (banner) banner2(banner.a, banner.b);
     if (goT > 0 && Math.floor(goT / 15) % 2) { text(ctx, 'GO', W - 44, 70, { size: 16, color: '#ffd200', shadow: '#000' }); text(ctx, '>', W - 16, 70, { size: 16, color: '#ffd200', shadow: '#000' }); }
   } else if (state === 'clear') {
-    banner2('CITY CLEARED!', 'TIME BONUS  ' + Math.ceil(timer / 60), 56);
+    banner2(inJungle() ? 'JUNGLE CLEARED!' : 'CITY CLEARED!', 'TIME BONUS  ' + Math.ceil(timer / 60), 56);
   } else if (state === 'over') {
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, H);
     text(ctx, 'GAME OVER', W / 2, 76, { size: 24, align: 'center', color: '#ff3a3a', shadow: '#000' });
@@ -1157,10 +1409,8 @@ function drawScreen() {
     text(ctx, 'SCORE STARTS OVER AT 0', W / 2, 140, { align: 'center', color: '#8a84b0' });
   } else if (state === 'end') {
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, W, H);
-    text(ctx, 'THE CITY IS SAFE!', W / 2, 44, { size: 16, align: 'center', color: '#ffd200', shadow: '#000' });
+    text(ctx, 'MISSION COMPLETE!', W / 2, 44, { size: 16, align: 'center', color: '#ffd200', shadow: '#000' });
     text(ctx, 'SCORE ' + score, W / 2, 74, { align: 'center', color: '#fff' });
-    text(ctx, 'TO BE CONTINUED...', W / 2, 110, { align: 'center', color: '#5ff0ff' });
-    text(ctx, 'NEXT: THE JUNGLE', W / 2, 126, { align: 'center', color: '#8a84b0' });
   } else if (state === 'initials') {
     ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, W, H);
     text(ctx, 'NEW HIGH SCORE!', W / 2, 36, { size: 16, align: 'center', color: '#ffd200' });
@@ -1197,6 +1447,10 @@ Promise.all([Arcade.fontReady().catch(() => {}), Promise.all(CHARACTERS.map(({ a
     BG = bgArt; BG.res = bgArt.width / LW; FIRES.length = 0;
   }
   camX = 0;
+  jungleBackground = buildJungle();
+  OBJ.crawler = buildJungleCrawler();
+  OBJ.crawlerClaw = buildCrawlerClaw();
+  OBJ.crawlerWheel = buildWheel();
   Arcade.loop(update, draw);
 });
 </script>
